@@ -20,12 +20,12 @@
 
     "festivalGreeting": {
         "durationMs": 3500,
-        "startDateTime": "2026-11-09T05:00:00",
-        "endDateTime": "2026-11-11T23:55:00",
-        "imagePath": "assets/images/festivals/navuvarsh.png",
-        "imageAlt": "Decorative Diwali celebration greeting illustration",
+        "startDateTime": "2026-12-31T05:00:00",
+        "endDateTime": "2027-01-02T23:55:00",
+        "imagePath": "assets/images/festivals/hny2027.png",
+        "imageAlt": "Decorative New Year celebration greeting illustration",
         "eyebrow": "Festival greetings",
-        "heading": "Happy Diwali !!",
+        "heading": "Happy New Year 2027 !!",
         "message": "Wishing you and your family light, joy, prosperity, and a season filled with warmth and celebration."
     }
 }
