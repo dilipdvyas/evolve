@@ -95,14 +95,56 @@
             <p class="projects-count" data-projects-count>0 projects</p>
         </div>
 
-        <div class="projects-filter-row">
-            <h3>Company</h3>
+        <div class="projects-filter-tabs" role="tablist" aria-label="Filter category">
+            <button class="projects-filter-tab is-active" type="button" data-filter-tab="company"
+                role="tab" aria-selected="true" aria-controls="filter-panel-company" id="filter-tab-company">
+                Company
+            </button>
+            <button class="projects-filter-tab" type="button" data-filter-tab="technology"
+                role="tab" aria-selected="false" aria-controls="filter-panel-technology" id="filter-tab-technology">
+                Technology
+            </button>
+            <button class="projects-filter-tab" type="button" data-filter-tab="time"
+                role="tab" aria-selected="false" aria-controls="filter-panel-time" id="filter-tab-time">
+                Time
+            </button>
+        </div>
+
+        <div class="projects-filter-row" data-filter-panel="company" role="tabpanel"
+            aria-labelledby="filter-tab-company" id="filter-panel-company">
             <div class="projects-filter-list" data-filter-target="company"></div>
         </div>
 
-        <div class="projects-filter-row">
-            <h3>Technology</h3>
+        <div class="projects-filter-row" data-filter-panel="technology" role="tabpanel"
+            aria-labelledby="filter-tab-technology" id="filter-panel-technology" hidden>
             <div class="projects-filter-list" data-filter-target="technology"></div>
+        </div>
+
+        <div class="projects-filter-row" data-filter-panel="time" role="tabpanel"
+            aria-labelledby="filter-tab-time" id="filter-panel-time" hidden>
+
+            <div class="projects-time-filter" data-time-filter>
+
+                <div class="projects-time-slider-row">
+
+                    <div class="projects-time-slider" data-time-slider>
+                        <div class="projects-time-track"></div>
+                        <div class="projects-time-range" data-time-range-fill></div>
+                        <input type="range" class="projects-time-input" data-time-input="start" aria-label="From month">
+                        <input type="range" class="projects-time-input" data-time-input="end" aria-label="To month">
+                    </div>
+
+                    <button type="button" class="projects-time-reset" data-time-reset>Reset to all time</button>
+
+                </div>
+
+                <div class="projects-time-labels" data-time-labels>
+                    <span class="projects-time-label" data-time-label="start"></span>
+                    <span class="projects-time-label" data-time-label="end"></span>
+                </div>
+
+            </div>
+
         </div>
 
     </section>

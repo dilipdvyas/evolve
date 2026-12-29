@@ -23,6 +23,43 @@ const formatDateLabel = (value) => {
 
 const normalize = (value) => String(value || "").trim();
 
+const getMonthIndex = (date) => date.getFullYear() * 12 + date.getMonth();
+
+const formatMonthYear = (monthIndex) => {
+
+    const year = Math.floor(monthIndex / 12);
+    const month = ((monthIndex % 12) + 12) % 12;
+    const date = new Date(year, month, 1);
+
+    return date.toLocaleDateString("en-GB", {
+        month: "short",
+        year: "numeric"
+    });
+
+};
+
+const getProjectStartIndex = (project) => {
+
+    const date = new Date(project.from);
+
+    return Number.isNaN(date.getTime()) ? null : getMonthIndex(date);
+
+};
+
+const getProjectEndIndex = (project, todayIndex) => {
+
+    const raw = normalize(project.to).toLowerCase();
+
+    if (!raw || raw === "till-date") {
+        return todayIndex;
+    }
+
+    const date = new Date(project.to);
+
+    return Number.isNaN(date.getTime()) ? todayIndex : getMonthIndex(date);
+
+};
+
 const isMajorProject = (project) => {
 
     const value = parseFloat(project.srNo);
@@ -40,36 +77,30 @@ const toSafeId = (value) => normalize(value)
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "all";
 
-const getUniqueValues = (items, mapValue) => {
+const getUniqueValuesByRecency = (items, mapValue) => {
 
-    const values = new Set();
+    const seen = new Set();
+    const values = [];
 
     items.forEach((item) => {
 
         const mapped = mapValue(item);
+        const entries = Array.isArray(mapped) ? mapped : [mapped];
 
-        if (Array.isArray(mapped)) {
+        entries.forEach((entry) => {
 
-            mapped.forEach((entry) => {
-                const value = normalize(entry);
+            const value = normalize(entry);
 
-                if (value) {
-                    values.add(value);
-                }
-            });
+            if (value && !seen.has(value)) {
+                seen.add(value);
+                values.push(value);
+            }
 
-            return;
-        }
-
-        const value = normalize(mapped);
-
-        if (value) {
-            values.add(value);
-        }
+        });
 
     });
 
-    return Array.from(values).sort((a, b) => a.localeCompare(b));
+    return values;
 
 };
 
@@ -110,7 +141,7 @@ const createProjectCard = (project) => {
 
 };
 
-const filterProjects = (projects, state) => {
+const filterProjects = (projects, state, todayIndex) => {
 
     return projects.filter((project) => {
 
@@ -122,15 +153,30 @@ const filterProjects = (projects, state) => {
             return false;
         }
 
-        if (state.technology === "all") {
-            return true;
+        if (state.technology !== "all") {
+
+            const stack = Array.isArray(project.technology)
+                ? project.technology.map((item) => normalize(item).toLowerCase())
+                : [];
+
+            if (!stack.includes(state.technology.toLowerCase())) {
+                return false;
+            }
+
         }
 
-        const stack = Array.isArray(project.technology)
-            ? project.technology.map((item) => normalize(item).toLowerCase())
-            : [];
+        if (state.time) {
 
-        return stack.includes(state.technology.toLowerCase());
+            const startIndex = getProjectStartIndex(project);
+            const endIndex = getProjectEndIndex(project, todayIndex);
+
+            if (startIndex === null || endIndex < state.time.start || startIndex > state.time.end) {
+                return false;
+            }
+
+        }
+
+        return true;
 
     });
 
@@ -215,29 +261,125 @@ export const initProjectsGallery = async () => {
     const technologyTarget = page.querySelector("[data-filter-target='technology']");
     const countTarget = page.querySelector("[data-projects-count]");
     const listTarget = page.querySelector("[data-projects-list]");
+    const filterTabs = Array.from(page.querySelectorAll("[data-filter-tab]"));
+    const filterPanels = Array.from(page.querySelectorAll("[data-filter-panel]"));
+    const timeStartInput = page.querySelector("[data-time-input='start']");
+    const timeEndInput = page.querySelector("[data-time-input='end']");
+    const timeRangeFill = page.querySelector("[data-time-range-fill]");
+    const timeStartLabel = page.querySelector("[data-time-label='start']");
+    const timeEndLabel = page.querySelector("[data-time-label='end']");
+    const timeReset = page.querySelector("[data-time-reset]");
 
     if (!companyTarget || !technologyTarget || !countTarget || !listTarget) {
         return;
     }
 
+    const activateFilterTab = (tabName) => {
+
+        filterTabs.forEach((tab) => {
+
+            const isActive = tab.getAttribute("data-filter-tab") === tabName;
+
+            tab.classList.toggle("is-active", isActive);
+            tab.setAttribute("aria-selected", String(isActive));
+
+        });
+
+        filterPanels.forEach((panel) => {
+
+            const isActive = panel.getAttribute("data-filter-panel") === tabName;
+
+            panel.hidden = !isActive;
+
+        });
+
+    };
+
+    filterTabs.forEach((tab) => {
+
+        tab.addEventListener("click", () => {
+            activateFilterTab(tab.getAttribute("data-filter-tab"));
+        });
+
+    });
+
     const payload = await DataService.load("projects");
     const allProjects = Array.isArray(payload?.projects) ? payload.projects : [];
     const projects = sortBySrNoDescending(allProjects.filter(isMajorProject));
 
-    const companies = getUniqueValues(projects, (project) => project.organization);
-    const technologies = getUniqueValues(projects, (project) => project.technology || []);
+    const companies = getUniqueValuesByRecency(projects, (project) => project.organization);
+    const technologies = getUniqueValuesByRecency(projects, (project) => project.technology || []);
+
+    const todayIndex = getMonthIndex(new Date());
+
+    const startIndexes = projects
+        .map(getProjectStartIndex)
+        .filter((value) => value !== null);
+
+    const endIndexes = projects.map((project) => getProjectEndIndex(project, todayIndex));
+
+    const timeDomain = {
+        min: startIndexes.length > 0 ? Math.min(...startIndexes) : todayIndex,
+        max: Math.max(todayIndex, ...endIndexes)
+    };
+
+    const hasTimeSlider = timeStartInput && timeEndInput && timeRangeFill && timeStartLabel && timeEndLabel;
 
     const state = {
         company: "all",
-        technology: "all"
+        technology: "all",
+        time: { start: timeDomain.min, end: timeDomain.max }
+    };
+
+    const isTimeFilterActive = () => state.time.start !== timeDomain.min || state.time.end !== timeDomain.max;
+
+    const updateTimeSliderUI = () => {
+
+        if (!hasTimeSlider) {
+            return;
+        }
+
+        timeStartInput.min = String(timeDomain.min);
+        timeStartInput.max = String(timeDomain.max);
+        timeStartInput.value = String(state.time.start);
+
+        timeEndInput.min = String(timeDomain.min);
+        timeEndInput.max = String(timeDomain.max);
+        timeEndInput.value = String(state.time.end);
+
+        timeStartLabel.textContent = formatMonthYear(state.time.start);
+        timeEndLabel.textContent = formatMonthYear(state.time.end);
+
+        const span = timeDomain.max - timeDomain.min || 1;
+        const startPct = ((state.time.start - timeDomain.min) / span) * 100;
+        const endPct = ((state.time.end - timeDomain.min) / span) * 100;
+
+        timeRangeFill.style.left = `${startPct}%`;
+        timeRangeFill.style.right = `${100 - endPct}%`;
+
+        const clampLabelPosition = (percent) => Math.min(94, Math.max(6, percent));
+
+        timeStartLabel.style.left = `${clampLabelPosition(startPct)}%`;
+        timeEndLabel.style.left = `${clampLabelPosition(endPct)}%`;
+
     };
 
     const render = () => {
 
         companyTarget.innerHTML = buildFilterButtons(companies, state.company, "company");
         technologyTarget.innerHTML = buildFilterButtons(technologies, state.technology, "technology");
+        updateTimeSliderUI();
 
-        const visible = filterProjects(projects, state);
+        filterTabs.forEach((tab) => {
+
+            const tabName = tab.getAttribute("data-filter-tab");
+            const isActive = tabName === "time" ? isTimeFilterActive() : state[tabName] !== "all";
+
+            tab.classList.toggle("has-active-filter", isActive);
+
+        });
+
+        const visible = filterProjects(projects, state, todayIndex);
 
         countTarget.textContent = `${visible.length} ${visible.length === 1 ? "project" : "projects"}`;
 
@@ -246,7 +388,7 @@ export const initProjectsGallery = async () => {
             listTarget.innerHTML = `
                 <article class="project-empty">
                     <h3>No projects match this filter combination.</h3>
-                    <p>Try selecting All in either Company or Technology to broaden the results.</p>
+                    <p>Try selecting All in Company or Technology, or widening the Time range, to broaden the results.</p>
                 </article>
             `;
 
@@ -271,22 +413,77 @@ export const initProjectsGallery = async () => {
         if (group === "company") {
             state.company = value || "all";
 
-            if (state.technology !== "all" && filterProjects(projects, state).length === 0) {
+            if (state.technology !== "all" && filterProjects(projects, state, todayIndex).length === 0) {
                 state.technology = "all";
+            }
+
+            if (isTimeFilterActive() && filterProjects(projects, state, todayIndex).length === 0) {
+                state.time = { start: timeDomain.min, end: timeDomain.max };
             }
         }
 
         if (group === "technology") {
             state.technology = value || "all";
 
-            if (state.company !== "all" && filterProjects(projects, state).length === 0) {
+            if (state.company !== "all" && filterProjects(projects, state, todayIndex).length === 0) {
                 state.company = "all";
+            }
+
+            if (isTimeFilterActive() && filterProjects(projects, state, todayIndex).length === 0) {
+                state.time = { start: timeDomain.min, end: timeDomain.max };
             }
         }
 
         render();
 
     });
+
+    if (hasTimeSlider) {
+
+        const bringToFront = (activeInput, otherInput) => {
+            activeInput.style.zIndex = "2";
+            otherInput.style.zIndex = "1";
+        };
+
+        timeStartInput.addEventListener("pointerdown", () => bringToFront(timeStartInput, timeEndInput));
+        timeEndInput.addEventListener("pointerdown", () => bringToFront(timeEndInput, timeStartInput));
+
+        const handleTimeInput = () => {
+
+            const start = Math.min(Number(timeStartInput.value), Number(timeEndInput.value));
+            const end = Math.max(Number(timeStartInput.value), Number(timeEndInput.value));
+
+            state.time = { start, end };
+
+            if (filterProjects(projects, state, todayIndex).length === 0) {
+
+                if (state.company !== "all") {
+                    state.company = "all";
+                }
+
+                if (state.technology !== "all") {
+                    state.technology = "all";
+                }
+
+            }
+
+            render();
+
+        };
+
+        timeStartInput.addEventListener("input", handleTimeInput);
+        timeEndInput.addEventListener("input", handleTimeInput);
+
+    }
+
+    if (timeReset) {
+
+        timeReset.addEventListener("click", () => {
+            state.time = { start: timeDomain.min, end: timeDomain.max };
+            render();
+        });
+
+    }
 
     initCursorSpotlight(page);
     render();

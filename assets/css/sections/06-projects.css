@@ -132,6 +132,13 @@
 
 }
 
+.impact-card--flip .impact-card-back {
+
+    background: #eef0ff;
+    border-color: rgba(79, 70, 229, 0.35);
+
+}
+
 .impact-card--flip:hover .impact-card-face,
 .impact-card--flip:focus-visible .impact-card-face {
 
